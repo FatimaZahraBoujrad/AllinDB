@@ -1,6 +1,6 @@
 # AllinDB implementation roadmap
 
-**Status:** Milestones 1 and 2 complete; database exploration is next.
+**Status:** Milestones 1-3 complete; read-only SQL workspace is next.
 
 ## Milestone 0 — Product and engineering baseline
 
@@ -35,11 +35,13 @@
 
 ## Milestone 3 — Database explorer
 
-- [ ] Discover visible schemas, tables, columns, indexes, and foreign keys.
-- [ ] Implement typed API contracts and explorer navigation.
-- [ ] Handle empty schemas, partial permissions, loading, and failures.
+- [x] Discover visible schemas, tables, columns, indexes, and foreign keys.
+- [x] Implement typed API contracts and explorer navigation.
+- [x] Handle empty schemas, partial permissions, loading, and failures.
 
-**Exit gate:** the demo schema is browsable and backend integration tests cover supported metadata.
+**Exit gate:** met. The demo schema is browsable and backend API tests cover supported metadata.
+
+**Evidence:** `npm run check` passed (lint, frontend/backend builds, and unit tests: 18 passed); `npm run test:e2e` passed (11 tests). Live API verification against the local disposable PostgreSQL demo returned the visible schema, table, column, and index metadata using the read-only role; the demo table correctly has no foreign keys. Tests also cover empty schemas/tables, missing sessions, metadata permission failures, hidden schemas, safe errors, and parameterized identifiers.
 
 ## Milestone 4 — Read-only SQL workspace
 

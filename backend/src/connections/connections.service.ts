@@ -79,6 +79,15 @@ export class ConnectionsService implements OnModuleDestroy {
     return { status: 'disconnected' };
   }
 
+  getActiveClient(): PgConnectionClient {
+    if (!this.activeConnection || this.activeConnection.lost) {
+      throw new ServiceUnavailableException(
+        'Connect to a PostgreSQL database before browsing its schema.',
+      );
+    }
+    return this.activeConnection.client;
+  }
+
   async onModuleDestroy(): Promise<void> {
     const activeConnection = this.activeConnection;
     this.activeConnection = undefined;

@@ -2,7 +2,7 @@
 
 AllinDB is a PostgreSQL-first developer workspace for schema exploration, SQL work, AI assistance, and basic monitoring.
 
-> **Project status:** Milestone 2 connection sessions are implemented and verified against the disposable PostgreSQL demo. Database exploration is next.
+> **Project status:** Milestones 2 and 3 are implemented and verified against the disposable PostgreSQL demo. Connect to a database to browse visible schemas, tables, and table metadata.
 
 ## Start here
 
@@ -44,7 +44,7 @@ npm install
 npm run dev
 ```
 
-Open the Vite URL printed in the terminal (normally `http://localhost:5173`), enter the demo connection details, test the connection, and choose **Connect**. The app keeps one database session in backend memory at a time; it does not save credentials in browser storage, and clears the password from the form after connecting. Choose **Disconnect** when finished. The backend also closes an active session when it shuts down.
+Open the Vite URL printed in the terminal (normally `http://localhost:5173`), enter the demo connection details, test the connection, and choose **Connect**. The explorer appears after connecting and lists schemas, tables, columns, indexes, and foreign keys visible to the configured role. The app keeps one database session in backend memory at a time; it does not save credentials in browser storage, and clears the password from the form after connecting. Choose **Disconnect** when finished. The backend also closes an active session when it shuts down.
 
 The backend health endpoint is `http://localhost:3000/health`; the frontend proxies health and `/api` requests during development. The connection endpoints accept credentials only in the request body and return no credentials:
 
