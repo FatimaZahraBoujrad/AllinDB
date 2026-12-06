@@ -28,6 +28,7 @@ describe('ConnectionsService', () => {
 
   beforeEach(() => {
     client = {
+      query: vi.fn(async () => ({ rows: [] })),
       connect: vi.fn(async () => undefined),
       end: vi.fn(async () => undefined),
       onError: vi.fn(),

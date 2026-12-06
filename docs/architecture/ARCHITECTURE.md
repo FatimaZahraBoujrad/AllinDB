@@ -75,7 +75,7 @@ Database permissions and transaction mode are primary protection. SQL parsing is
 
 ## API shape
 
-Resource areas include `/health`, `/api/connections`, `/api/schemas`, `/api/tables`, `/api/query`, `/api/assistant`, and `/api/monitoring`. Connection routes currently test via `POST /api/connections/test`, create an in-memory session via `POST /api/connections`, and close it via `DELETE /api/connections/:connectionId`. Use NestJS DTOs as the API contract and generate or mirror frontend types in a controlled way.
+Resource areas include `/health`, `/api/connections`, `/api/schemas`, `/api/query`, `/api/assistant`, and `/api/monitoring`. Connection routes test via `POST /api/connections/test`, create an in-memory session via `POST /api/connections`, and close it via `DELETE /api/connections/:connectionId`. The explorer reads visible schemas from `GET /api/schemas`, tables from `GET /api/schemas/:schemaName/tables`, and table columns, indexes, and foreign keys from `GET /api/schemas/:schemaName/tables/:tableName`. These catalog reads use the active connection session and parameterized PostgreSQL catalog queries. Use NestJS DTOs as the API contract and generate or mirror frontend types in a controlled way.
 
 ## Deployment boundary
 
