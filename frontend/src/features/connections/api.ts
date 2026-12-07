@@ -15,8 +15,16 @@ export type ConnectionSessionResponse = ConnectionTestResponse & {
   connectionId: string
 }
 
+export type ConnectionSessionStatus =
+  | { status: 'connected'; connectionId: string }
+  | { status: 'disconnected' }
+
 export type DisconnectResponse = {
   status: 'disconnected'
+}
+
+export async function getConnectionSessionStatus(): Promise<ConnectionSessionStatus> {
+  return request('/api/connections/status', { method: 'GET' })
 }
 
 export async function testConnection(

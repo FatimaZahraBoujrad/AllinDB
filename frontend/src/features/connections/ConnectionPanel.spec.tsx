@@ -5,25 +5,34 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConnectionPanel } from './ConnectionPanel'
 import {
   createConnection,
   disconnectConnection,
+  getConnectionSessionStatus,
   testConnection,
 } from './api'
 
 vi.mock('./api', () => ({
   createConnection: vi.fn(),
   disconnectConnection: vi.fn(),
+  getConnectionSessionStatus: vi.fn(),
   testConnection: vi.fn(),
 }))
 
 const mockedCreateConnection = vi.mocked(createConnection)
 const mockedDisconnectConnection = vi.mocked(disconnectConnection)
+const mockedGetConnectionSessionStatus = vi.mocked(getConnectionSessionStatus)
 const mockedTestConnection = vi.mocked(testConnection)
 
 describe('ConnectionPanel', () => {
+  beforeEach(() => {
+    mockedGetConnectionSessionStatus.mockResolvedValue({
+      status: 'disconnected',
+    })
+  })
+
   afterEach(() => {
     cleanup()
     vi.resetAllMocks()
@@ -34,7 +43,7 @@ describe('ConnectionPanel', () => {
       new Error('PostgreSQL authentication failed. Check the username and password.'),
     )
     render(<ConnectionPanel onConnectionChange={vi.fn()} />)
-    fireEvent.change(screen.getByLabelText('Password'), {
+    fireEvent.change(await screen.findByLabelText('Password'), {
       target: { value: 'sample-password' },
     })
 
@@ -48,7 +57,7 @@ describe('ConnectionPanel', () => {
   it('reports a successful connection test without opening a session', async () => {
     mockedTestConnection.mockResolvedValue({ status: 'connected' })
     render(<ConnectionPanel onConnectionChange={vi.fn()} />)
-    fireEvent.change(screen.getByLabelText('Password'), {
+    fireEvent.change(await screen.findByLabelText('Password'), {
       target: { value: 'sample-password' },
     })
 
@@ -66,10 +75,10 @@ describe('ConnectionPanel', () => {
   it('requires TLS automatically when the host changes from the local demo', async () => {
     mockedTestConnection.mockResolvedValue({ status: 'connected' })
     render(<ConnectionPanel onConnectionChange={vi.fn()} />)
-    fireEvent.change(screen.getByLabelText('Host'), {
+    fireEvent.change(await screen.findByLabelText('Host'), {
       target: { value: 'database.example.test' },
     })
-    fireEvent.change(screen.getByLabelText('Password'), {
+    fireEvent.change(await screen.findByLabelText('Password'), {
       target: { value: 'sample-password' },
     })
 
@@ -92,7 +101,7 @@ describe('ConnectionPanel', () => {
     })
     mockedDisconnectConnection.mockResolvedValue({ status: 'disconnected' })
     render(<ConnectionPanel onConnectionChange={onConnectionChange} />)
-    fireEvent.change(screen.getByLabelText('Password'), {
+    fireEvent.change(await screen.findByLabelText('Password'), {
       target: { value: 'sample-password' },
     })
 
@@ -117,6 +126,31 @@ describe('ConnectionPanel', () => {
       ).toBeTruthy(),
     )
     expect(mockedDisconnectConnection).toHaveBeenCalledWith('session-id')
+    expect(onConnectionChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('restores an existing session after the page is reloaded', async () => {
+    const onConnectionChange = vi.fn()
+    mockedGetConnectionSessionStatus.mockResolvedValue({
+      status: 'connected',
+      connectionId: 'restored-session',
+    })
+    mockedDisconnectConnection.mockResolvedValue({ status: 'disconnected' })
+    render(<ConnectionPanel onConnectionChange={onConnectionChange} />)
+
+    await screen.findByRole('heading', { name: 'Database connected' })
+    expect(onConnectionChange).toHaveBeenCalledWith(true)
+    expect(
+      screen.getByText('Restored the active PostgreSQL session.'),
+    ).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }))
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { name: 'Connect a database' }),
+      ).toBeTruthy(),
+    )
+    expect(mockedDisconnectConnection).toHaveBeenCalledWith('restored-session')
     expect(onConnectionChange).toHaveBeenLastCalledWith(false)
   })
 })

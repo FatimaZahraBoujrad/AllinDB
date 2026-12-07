@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ConnectionPanel } from './features/connections/ConnectionPanel'
 import { DatabaseExplorer } from './features/explorer/DatabaseExplorer'
+import { SQLWorkspace } from './features/query/SQLWorkspace'
 import './App.css'
 
 type ApiHealth = {
@@ -35,7 +36,7 @@ function App() {
   return (
     <div className="workspace">
       <aside className="sidebar">
-        <a className="brand" href="/" aria-label="AllinDB home">
+        <a className="brand" href="#overview" aria-label="AllinDB home">
           <span className="brand-mark">A</span>
           <span>AllinDB</span>
         </a>
@@ -43,7 +44,7 @@ function App() {
         <nav aria-label="Main navigation">
           <a className={`nav-item ${databaseConnected ? '' : 'active'}`} href="#overview"><span>▦</span> Overview</a>
           <a className={`nav-item ${databaseConnected ? 'active' : 'disabled'}`} href={databaseConnected ? '#explorer' : '#connection-title'} aria-disabled={!databaseConnected}><span>◫</span> Explorer</a>
-          <a className="nav-item disabled" href="#query" aria-disabled="true"><span>⌘</span> SQL workspace</a>
+          <a className={`nav-item ${databaseConnected ? '' : 'disabled'}`} href={databaseConnected ? '#query' : '#connection-title'} aria-disabled={!databaseConnected}><span>⌘</span> SQL workspace</a>
           <a className="nav-item disabled" href="#assistant" aria-disabled="true"><span>✳</span> AI assistant</a>
           <a className="nav-item disabled" href="#monitoring" aria-disabled="true"><span>⌁</span> Monitoring</a>
         </nav>
@@ -79,11 +80,12 @@ function App() {
               <h2 id="getting-started-title">Connect your PostgreSQL database</h2>
               <p>Test a connection and open a temporary session to browse your database structure.</p>
             </div>
-            <span className="milestone-pill">MILESTONE 3</span>
+            <span className="milestone-pill">MILESTONE 4</span>
           </section>
 
           <ConnectionPanel onConnectionChange={setDatabaseConnected} />
           {databaseConnected && <DatabaseExplorer />}
+          {databaseConnected && <SQLWorkspace />}
 
           <div className="section-heading">
             <div><h2>Workspace modules</h2><p>Tools for your day-to-day database work</p></div>
@@ -92,7 +94,7 @@ function App() {
 
           <section className="module-grid" aria-label="Workspace modules">
             <article className="module-card"><div className="module-icon purple">◫</div><div className="module-meta">01 · EXPLORE</div><h3>Database explorer</h3><p>Browse schemas, tables, columns, indexes, and relationships.</p><span className="module-status">{databaseConnected ? 'Available above' : 'Available after connecting'} <b>↗</b></span></article>
-            <article className="module-card"><div className="module-icon blue">⌘</div><div className="module-meta">02 · QUERY</div><h3>SQL workspace</h3><p>Write and run bounded, read-only SQL with confidence.</p><span className="module-status">Coming in Milestone 4 <b>↗</b></span></article>
+            <article className="module-card"><div className="module-icon blue">⌘</div><div className="module-meta">02 · QUERY</div><h3>SQL workspace</h3><p>Write and run bounded, read-only SQL with confidence.</p><span className="module-status">{databaseConnected ? 'Available above' : 'Available after connecting'} <b>↗</b></span></article>
             <article className="module-card"><div className="module-icon amber">✳</div><div className="module-meta">03 · ASSIST</div><h3>AI assistant</h3><p>Generate and understand SQL, always in your control.</p><span className="module-status">Coming in Milestone 5 <b>↗</b></span></article>
           </section>
 

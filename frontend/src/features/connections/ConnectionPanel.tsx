@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import {
   createConnection,
   disconnectConnection,
+  getConnectionSessionStatus,
   testConnection,
   type ConnectionRequest,
 } from './api'
@@ -26,24 +27,33 @@ export function ConnectionPanel({
 }: ConnectionPanelProps) {
   const [connection, setConnection] = useState(initialConnection)
   const [connectionId, setConnectionId] = useState<string | null>(null)
+  const [sessionStatusLoading, setSessionStatusLoading] = useState(true)
   const [pendingAction, setPendingAction] = useState<PendingAction>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const isConnected = connectionId !== null
 
   useEffect(() => {
-    if (!connectionId) return
+    let isMounted = true
 
-    const disconnectOnPageHide = () => {
-      void fetch(`/api/connections/${encodeURIComponent(connectionId)}`, {
-        method: 'DELETE',
-        keepalive: true,
+    getConnectionSessionStatus()
+      .then((session) => {
+        if (!isMounted || session.status !== 'connected') return
+        setConnectionId(session.connectionId)
+        setStatusMessage('Restored the active PostgreSQL session.')
+        onConnectionChange(true)
       })
-    }
+      .catch((error: unknown) => {
+        if (isMounted) setErrorMessage(getErrorMessage(error))
+      })
+      .finally(() => {
+        if (isMounted) setSessionStatusLoading(false)
+      })
 
-    window.addEventListener('pagehide', disconnectOnPageHide)
-    return () => window.removeEventListener('pagehide', disconnectOnPageHide)
-  }, [connectionId])
+    return () => {
+      isMounted = false
+    }
+  }, [onConnectionChange])
 
   function updateConnection<Key extends keyof ConnectionRequest>(
     key: Key,
@@ -128,7 +138,11 @@ export function ConnectionPanel({
         {isConnected && <span className="connection-state">CONNECTED</span>}
       </div>
 
-      {isConnected ? (
+      {sessionStatusLoading ? (
+        <p className="connection-message" role="status">
+          Checking for an active database session…
+        </p>
+      ) : isConnected ? (
         <div className="connection-success">
           <p>Your database session is active in memory for this app session.</p>
           <button

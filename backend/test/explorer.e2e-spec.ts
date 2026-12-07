@@ -95,6 +95,11 @@ describe('Database explorer API (e2e)', () => {
         const result = await query(text, values);
         return { rows: result.rows as Row[] };
       },
+      openCursor: vi.fn(() => ({
+        read: vi.fn(async () => ({ rows: [], fields: [] })),
+        close: vi.fn(async () => undefined),
+      })),
+      cancelActiveQuery: vi.fn(),
       connect: vi.fn(async () => undefined),
       end: vi.fn(async () => undefined),
       onError: vi.fn(),
@@ -130,7 +135,7 @@ describe('Database explorer API (e2e)', () => {
         statusCode: 503,
         error: 'Service Unavailable',
         message:
-          'Connect to a PostgreSQL database before browsing its schema.',
+          'Connect to a PostgreSQL database before browsing or running queries.',
       });
   });
 
@@ -183,6 +188,23 @@ describe('Database explorer API (e2e)', () => {
           },
         ],
       });
+
+    const indexQuery = query.mock.calls.find(
+      ([text]) =>
+        typeof text === 'string' &&
+        text.includes('pg_catalog.pg_index AS index_info'),
+    );
+    expect(indexQuery?.[0]).toContain(')::text[] AS columns');
+
+    const foreignKeyQuery = query.mock.calls.find(
+      ([text]) =>
+        typeof text === 'string' &&
+        text.includes('pg_catalog.pg_constraint AS constraint_info'),
+    );
+    expect(foreignKeyQuery?.[0]).toContain(')::text[] AS columns');
+    expect(foreignKeyQuery?.[0]).toContain(
+      ')::text[] AS "referencedColumns"',
+    );
 
     const parameterizedQuery = query.mock.calls.find(
       ([text]) =>

@@ -27,6 +27,8 @@
 - Set server-side statement timeouts, maximum rows/result bytes, request-size limits, and cancellation/cleanup behavior.
 - Parameterize user-supplied values when constructing queries. Avoid unsafe string interpolation.
 - Return bounded, typed results and safe error messages. Do not expose stack traces, driver internals, secrets, or excessive result data.
+- The SQL workspace accepts one parsed SELECT only, executes inside a server-side read-only transaction with a 5-second statement timeout, and caps returned rows at 500 and result data at 1 MB. Aborted browser requests cancel the active PostgreSQL statement. These controls supplement, and do not replace, the configured least-privilege read-only database role.
+- A read-only transaction does not constrain every possible side effect of database functions, installed extensions, or external services. Use a least-privilege role and do not expose privileged or untrusted functions to the SQL workspace.
 - Test policy bypass attempts and denied operations using disposable databases.
 
 ## AI data handling
