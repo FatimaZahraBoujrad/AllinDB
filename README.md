@@ -2,7 +2,7 @@
 
 AllinDB is a PostgreSQL-first developer workspace for schema exploration, SQL work, AI assistance, and basic monitoring.
 
-> **Project status:** Milestones 2 and 3 are implemented and verified against the disposable PostgreSQL demo. Connect to a database to browse visible schemas, tables, and table metadata.
+> **Project status:** Milestones 2-4 are implemented and verified against the disposable PostgreSQL demo. The SQL workspace runs bounded, read-only PostgreSQL queries.
 
 ## Start here
 
@@ -44,13 +44,17 @@ npm install
 npm run dev
 ```
 
-Open the Vite URL printed in the terminal (normally `http://localhost:5173`), enter the demo connection details, test the connection, and choose **Connect**. The explorer appears after connecting and lists schemas, tables, columns, indexes, and foreign keys visible to the configured role. The app keeps one database session in backend memory at a time; it does not save credentials in browser storage, and clears the password from the form after connecting. Choose **Disconnect** when finished. The backend also closes an active session when it shuts down.
+Open the Vite URL printed in the terminal (normally `http://localhost:5173`), enter the demo connection details, test the connection, and choose **Connect**. The explorer appears after connecting and lists schemas, tables, columns, indexes, and foreign keys visible to the configured role. The app keeps one database session in backend memory at a time; it does not save credentials in browser storage, and clears the password from the form after connecting. The app restores the active session status after a page reload while the backend is running. Choose **Disconnect** when finished. The backend also closes an active session when it shuts down.
+
+After connecting, use the SQL workspace to run a single read-only `SELECT`. The backend rejects writes, DDL, multi-statement input, and row-locking queries, executes in a read-only transaction, and enforces a 5-second statement timeout, 500-row limit, and 1 MB result-data limit. Use **Cancel query** to cancel a running request. SQL parameters are not supported in this workspace; query values should not include credentials or other secrets.
 
 The backend health endpoint is `http://localhost:3000/health`; the frontend proxies health and `/api` requests during development. The connection endpoints accept credentials only in the request body and return no credentials:
 
 - `POST /api/connections/test` tests and closes a temporary connection.
 - `POST /api/connections` opens the single active in-memory session.
+- `GET /api/connections/status` reports the active session without returning credentials.
 - `DELETE /api/connections/:connectionId` closes that session.
+- `POST /api/query` accepts `{ "query": "SELECT ..." }` and returns bounded columns and rows.
 
 Useful checks:
 

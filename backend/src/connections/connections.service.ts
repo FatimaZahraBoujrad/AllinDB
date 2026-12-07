@@ -26,12 +26,17 @@ type ActiveConnection = {
 
 export type ConnectionResult = { status: 'connected' };
 
+export type ConnectionSessionStatus =
+  | { status: 'connected'; connectionId: string }
+  | { status: 'disconnected' };
+
 export type DisconnectResult = { status: 'disconnected' };
 
 @Injectable()
 export class ConnectionsService implements OnModuleDestroy {
   private activeConnection: ActiveConnection | undefined;
   private connectionAttemptInProgress = false;
+  private operationTail: Promise<void> = Promise.resolve();
 
   constructor(private readonly clientFactory: PgClientFactory) {}
 
@@ -67,33 +72,58 @@ export class ConnectionsService implements OnModuleDestroy {
   }
 
   async disconnect(connectionId: string): Promise<DisconnectResult> {
-    const activeConnection = this.activeConnection;
-    if (!activeConnection || activeConnection.id !== connectionId) {
-      throw new NotFoundException('Connection session was not found.');
-    }
+    return this.runExclusive(async () => {
+      const activeConnection = this.activeConnection;
+      if (!activeConnection || activeConnection.id !== connectionId) {
+        throw new NotFoundException('Connection session was not found.');
+      }
 
-    this.activeConnection = undefined;
-    if (!activeConnection.lost) {
-      await this.endClient(activeConnection.client);
-    }
-    return { status: 'disconnected' };
+      this.activeConnection = undefined;
+      if (!activeConnection.lost) {
+        await this.endClient(activeConnection.client);
+      }
+      return { status: 'disconnected' };
+    });
   }
 
-  getActiveClient(): PgConnectionClient {
+  async getSessionStatus(): Promise<ConnectionSessionStatus> {
+    return this.runExclusive(async () => {
+      const activeConnection = this.activeConnection;
+      if (!activeConnection || activeConnection.lost) {
+        this.activeConnection = undefined;
+        return { status: 'disconnected' };
+      }
+
+      return {
+        status: 'connected',
+        connectionId: activeConnection.id,
+      };
+    });
+  }
+
+  async withActiveClient<Result>(
+    operation: (client: PgConnectionClient) => Promise<Result>,
+  ): Promise<Result> {
+    return this.runExclusive(() => operation(this.getActiveClient()));
+  }
+
+  private getActiveClient(): PgConnectionClient {
     if (!this.activeConnection || this.activeConnection.lost) {
       throw new ServiceUnavailableException(
-        'Connect to a PostgreSQL database before browsing its schema.',
+        'Connect to a PostgreSQL database before browsing or running queries.',
       );
     }
     return this.activeConnection.client;
   }
 
   async onModuleDestroy(): Promise<void> {
-    const activeConnection = this.activeConnection;
-    this.activeConnection = undefined;
-    if (activeConnection && !activeConnection.lost) {
-      await this.endClient(activeConnection.client);
-    }
+    await this.runExclusive(async () => {
+      const activeConnection = this.activeConnection;
+      this.activeConnection = undefined;
+      if (activeConnection && !activeConnection.lost) {
+        await this.endClient(activeConnection.client);
+      }
+    });
   }
 
   private beginConnectionAttempt(): void {
@@ -103,6 +133,23 @@ export class ConnectionsService implements OnModuleDestroy {
       );
     }
     this.connectionAttemptInProgress = true;
+  }
+
+  private async runExclusive<Result>(
+    operation: () => Promise<Result>,
+  ): Promise<Result> {
+    const previousOperation = this.operationTail;
+    let releaseOperation!: () => void;
+    this.operationTail = new Promise<void>((resolve) => {
+      releaseOperation = resolve;
+    });
+    await previousOperation;
+
+    try {
+      return await operation();
+    } finally {
+      releaseOperation();
+    }
   }
 
   private createClient(connection: ConnectionDto): PgConnectionClient {

@@ -1,6 +1,6 @@
 # AllinDB implementation roadmap
 
-**Status:** Milestones 1-3 complete; read-only SQL workspace is next.
+**Status:** Milestones 1-4 complete; AI SQL assistance is next.
 
 ## Milestone 0 — Product and engineering baseline
 
@@ -45,12 +45,14 @@
 
 ## Milestone 4 — Read-only SQL workspace
 
-- [ ] Add SQL editor and query lifecycle states.
-- [ ] Add server-side SQL policy, read-only transaction/role, timeout, row/result limits, and cancellation.
-- [ ] Render bounded result sets and safe errors.
-- [ ] Add tests that prove writes and DDL are denied.
+- [x] Add SQL editor and query lifecycle states.
+- [x] Add server-side SQL policy, read-only transaction/role, timeout, row/result limits, and cancellation.
+- [x] Render bounded result sets and safe errors.
+- [x] Add tests that prove writes and DDL are denied.
 
 **Exit gate:** accepted read queries work; forbidden operations fail closed; limits and timeouts are verified.
+
+**Evidence:** `npm run check` passed (lint, frontend/backend builds, 11 frontend tests, and 26 backend tests); `npm run test:e2e` passed (15 API tests). Live verification against the disposable PostgreSQL 17 demo returned all 3 sample rows; rejected `UPDATE` with HTTP 400; returned HTTP 504 for `pg_sleep` at the server timeout and recovered; returned 500 of 501 generated rows; omitted a 1,000,001-byte row; and canceled an in-flight query before a follow-up read recovered in 37 ms. The isolated demo container, network, and volume were removed after verification. `npm audit --omit=dev` reported 0 vulnerabilities.
 
 ## Milestone 5 — AI SQL assistant
 

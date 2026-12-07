@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import type { QueryResultRow } from 'pg';
 import { ConnectionsService } from '../connections/connections.service.js';
+import type { PgConnectionClient } from '../connections/pg-client.factory.js';
 import type {
   ColumnMetadata,
   ForeignKeyMetadata,
@@ -104,7 +105,7 @@ const indexesQuery = `
             AND attribute.attnum = key.attnum
            WHERE key.ordinal <= index_info.indnkeyatts
            ORDER BY key.ordinal
-         ) AS columns
+         )::text[] AS columns
   FROM pg_catalog.pg_index AS index_info
   JOIN pg_catalog.pg_class AS table_class ON table_class.oid = index_info.indrelid
   JOIN pg_catalog.pg_namespace AS n ON n.oid = table_class.relnamespace
@@ -124,7 +125,7 @@ const foreignKeysQuery = `
              ON source_attribute.attrelid = constraint_info.conrelid
             AND source_attribute.attnum = key.attnum
            ORDER BY key.ordinal
-         ) AS columns,
+         )::text[] AS columns,
          target_namespace.nspname AS "referencedSchema",
          target_class.relname AS "referencedTable",
          ARRAY(
@@ -134,7 +135,7 @@ const foreignKeysQuery = `
              ON target_attribute.attrelid = constraint_info.confrelid
             AND target_attribute.attnum = key.attnum
            ORDER BY key.ordinal
-         ) AS "referencedColumns"
+         )::text[] AS "referencedColumns"
   FROM pg_catalog.pg_constraint AS constraint_info
   JOIN pg_catalog.pg_class AS source_class ON source_class.oid = constraint_info.conrelid
   JOIN pg_catalog.pg_namespace AS source_namespace
@@ -161,23 +162,29 @@ export class ExplorerService {
   constructor(private readonly connectionsService: ConnectionsService) {}
 
   async getSchemas(): Promise<SchemaSummary[]> {
-    const rows = await this.query<SchemaRow>(schemasQuery);
-    return rows.map(({ name }) => ({ name }));
+    return this.connectionsService.withActiveClient(async (client) => {
+      const rows = await this.query<SchemaRow>(client, schemasQuery);
+      return rows.map(({ name }) => ({ name }));
+    });
   }
 
   async getTables(schemaName: string): Promise<TableSummary[]> {
     validateIdentifier(schemaName);
-    await this.requireVisibleSchema(schemaName);
-    const rows = await this.query<TableRow>(tablesQuery, [schemaName]);
+    return this.connectionsService.withActiveClient(async (client) => {
+      await this.requireVisibleSchema(client, schemaName);
+      const rows = await this.query<TableRow>(client, tablesQuery, [
+        schemaName,
+      ]);
 
-    return rows.map(({ name, kind }) => {
-      const type = tableTypes[kind];
-      if (!type) {
-        throw new ServiceUnavailableException(
-          'PostgreSQL returned unsupported table metadata.',
-        );
-      }
-      return { name, type };
+      return rows.map(({ name, kind }) => {
+        const type = tableTypes[kind];
+        if (!type) {
+          throw new ServiceUnavailableException(
+            'PostgreSQL returned unsupported table metadata.',
+          );
+        }
+        return { name, type };
+      });
     });
   }
 
@@ -187,84 +194,91 @@ export class ExplorerService {
   ): Promise<TableMetadata> {
     validateIdentifier(schemaName);
     validateIdentifier(tableName);
-    await this.requireVisibleSchema(schemaName);
-    const [table] = await this.query<TableIdentityRow>(tableIdentityQuery, [
-      schemaName,
-      tableName,
-    ]);
-    if (!table) {
-      throw new NotFoundException('The table is not visible in this schema.');
-    }
+    return this.connectionsService.withActiveClient(async (client) => {
+      await this.requireVisibleSchema(client, schemaName);
+      const [table] = await this.query<TableIdentityRow>(
+        client,
+        tableIdentityQuery,
+        [schemaName, tableName],
+      );
+      if (!table) {
+        throw new NotFoundException('The table is not visible in this schema.');
+      }
 
-    const columns = await this.query<ColumnRow>(columnsQuery, [
-      schemaName,
-      tableName,
-    ]);
-    const indexes = await this.query<IndexRow>(indexesQuery, [
-      schemaName,
-      tableName,
-    ]);
-    const foreignKeys = await this.query<ForeignKeyRow>(foreignKeysQuery, [
-      schemaName,
-      tableName,
-    ]);
+      const columns = await this.query<ColumnRow>(client, columnsQuery, [
+        schemaName,
+        tableName,
+      ]);
+      const indexes = await this.query<IndexRow>(client, indexesQuery, [
+        schemaName,
+        tableName,
+      ]);
+      const foreignKeys = await this.query<ForeignKeyRow>(
+        client,
+        foreignKeysQuery,
+        [schemaName, tableName],
+      );
 
-    return {
-      schema: schemaName,
-      name: tableName,
-      columns: columns.map(
-        ({ name, dataType, nullable, defaultValue }): ColumnMetadata => ({
-          name,
-          dataType,
-          nullable,
-          defaultValue,
-        }),
-      ),
-      indexes: indexes.map(
-        ({
-          name,
-          method,
-          isPrimary,
-          isUnique,
-          columns: indexColumns,
-        }): IndexMetadata => ({
-          name,
-          method,
-          isPrimary,
-          isUnique,
-          columns: indexColumns,
-        }),
-      ),
-      foreignKeys: foreignKeys.map(
-        ({
-          name,
-          columns: sourceColumns,
-          referencedSchema,
-          referencedTable,
-          referencedColumns,
-        }): ForeignKeyMetadata => ({
-          name,
-          columns: sourceColumns,
-          referencedSchema,
-          referencedTable,
-          referencedColumns,
-        }),
-      ),
-    };
+      return {
+        schema: schemaName,
+        name: tableName,
+        columns: columns.map(
+          ({ name, dataType, nullable, defaultValue }): ColumnMetadata => ({
+            name,
+            dataType,
+            nullable,
+            defaultValue,
+          }),
+        ),
+        indexes: indexes.map(
+          ({
+            name,
+            method,
+            isPrimary,
+            isUnique,
+            columns: indexColumns,
+          }): IndexMetadata => ({
+            name,
+            method,
+            isPrimary,
+            isUnique,
+            columns: indexColumns,
+          }),
+        ),
+        foreignKeys: foreignKeys.map(
+          ({
+            name,
+            columns: sourceColumns,
+            referencedSchema,
+            referencedTable,
+            referencedColumns,
+          }): ForeignKeyMetadata => ({
+            name,
+            columns: sourceColumns,
+            referencedSchema,
+            referencedTable,
+            referencedColumns,
+          }),
+        ),
+      };
+    });
   }
 
-  private async requireVisibleSchema(schemaName: string): Promise<void> {
-    const schemas = await this.query<SchemaRow>(schemasQuery);
+  private async requireVisibleSchema(
+    client: PgConnectionClient,
+    schemaName: string,
+  ): Promise<void> {
+    const schemas = await this.query<SchemaRow>(client, schemasQuery);
     if (!schemas.some((schema) => schema.name === schemaName)) {
       throw new NotFoundException('The schema is not visible to this role.');
     }
   }
 
   private async query<Row extends QueryResultRow>(
+    client: PgConnectionClient,
     text: string,
     values: unknown[] = [],
   ): Promise<Row[]> {
-    const client = this.connectionsService.getActiveClient();
     try {
       const result = await client.query<Row>(text, values);
       return result.rows;

@@ -29,6 +29,11 @@ describe('ConnectionsService', () => {
   beforeEach(() => {
     client = {
       query: vi.fn(async () => ({ rows: [] })),
+      openCursor: vi.fn(() => ({
+        read: vi.fn(async () => ({ rows: [], fields: [] })),
+        close: vi.fn(async () => undefined),
+      })),
+      cancelActiveQuery: vi.fn(),
       connect: vi.fn(async () => undefined),
       end: vi.fn(async () => undefined),
       onError: vi.fn(),
@@ -88,6 +93,64 @@ describe('ConnectionsService', () => {
       status: 'disconnected',
     });
     expect(client.end).toHaveBeenCalledOnce();
+  });
+
+  it('reports the active session so a reloaded client can restore its state', async () => {
+    await expect(service.getSessionStatus()).resolves.toEqual({
+      status: 'disconnected',
+    });
+
+    const session = await service.createSession(connection);
+
+    await expect(service.getSessionStatus()).resolves.toEqual({
+      status: 'connected',
+      connectionId: session.connectionId,
+    });
+
+    await service.disconnect(session.connectionId);
+    await expect(service.getSessionStatus()).resolves.toEqual({
+      status: 'disconnected',
+    });
+  });
+
+  it('clears a lost session so another connection can be opened', async () => {
+    let reportError: ((error: Error) => void) | undefined;
+    client.onError = vi.fn((listener) => {
+      reportError = listener;
+    });
+    await service.createSession(connection);
+    reportError?.(new Error('connection lost'));
+
+    await expect(service.getSessionStatus()).resolves.toEqual({
+      status: 'disconnected',
+    });
+    await expect(service.createSession(connection)).resolves.toMatchObject({
+      status: 'connected',
+    });
+  });
+
+  it('serializes operations that share the active PostgreSQL client', async () => {
+    await service.createSession(connection);
+    const calls: string[] = [];
+    let releaseFirst!: () => void;
+    const firstOperation = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+
+    const first = service.withActiveClient(async () => {
+      calls.push('first-start');
+      await firstOperation;
+      calls.push('first-end');
+    });
+    const second = service.withActiveClient(async () => {
+      calls.push('second');
+    });
+
+    await vi.waitFor(() => expect(calls).toEqual(['first-start']));
+    releaseFirst();
+    await Promise.all([first, second]);
+
+    expect(calls).toEqual(['first-start', 'first-end', 'second']);
   });
 
   it('does not disclose driver errors when authentication fails', async () => {

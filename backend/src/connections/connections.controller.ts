@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
@@ -11,6 +12,7 @@ import { ConnectionDto } from './connection.dto.js';
 import {
   ConnectionsService,
   type ConnectionResult,
+  type ConnectionSessionStatus,
   type DisconnectResult,
 } from './connections.service.js';
 
@@ -31,6 +33,11 @@ export class ConnectionsController {
     @Body() connection: ConnectionDto,
   ): Promise<ConnectionResult & { connectionId: string }> {
     return this.connectionsService.createSession(connection);
+  }
+
+  @Get('status')
+  getSessionStatus(): Promise<ConnectionSessionStatus> {
+    return this.connectionsService.getSessionStatus();
   }
 
   @Delete(':connectionId')

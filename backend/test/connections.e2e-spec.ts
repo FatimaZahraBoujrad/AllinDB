@@ -23,6 +23,11 @@ describe('ConnectionsController (e2e)', () => {
   beforeEach(async () => {
     client = {
       query: vi.fn(async () => ({ rows: [] })),
+      openCursor: vi.fn(() => ({
+        read: vi.fn(async () => ({ rows: [], fields: [] })),
+        close: vi.fn(async () => undefined),
+      })),
+      cancelActiveQuery: vi.fn(),
       connect: vi.fn(async () => undefined),
       end: vi.fn(async () => undefined),
       onError: vi.fn(),
@@ -76,10 +81,25 @@ describe('ConnectionsController (e2e)', () => {
     );
 
     await request(app.getHttpServer())
+      .get('/api/connections/status')
+      .expect(200)
+      .expect({
+        status: 'connected',
+        connectionId: response.body.connectionId,
+      });
+
+    await request(app.getHttpServer())
       .delete(`/api/connections/${response.body.connectionId}`)
       .expect(200)
       .expect({ status: 'disconnected' });
     expect(client.end).toHaveBeenCalledOnce();
+  });
+
+  it('reports when there is no active session', async () => {
+    await request(app.getHttpServer())
+      .get('/api/connections/status')
+      .expect(200)
+      .expect({ status: 'disconnected' });
   });
 
   it('rejects invalid and unexpected request fields before connecting', async () => {
