@@ -9,16 +9,17 @@ Browser UI (React + TypeScript)
         │ JSON over local HTTP / HTTPS in deployment
         ▼
 NestJS application (TypeScript)
-  ├── Connection/session service
+  ├── Connection profile and session service
   ├── PostgreSQL metadata service
   ├── SQL policy and execution service
   ├── AI provider adapter
-  └── Monitoring service
+  ├── Monitoring service
+  └── (future, separately gated) migration service
         │
         └── User-selected PostgreSQL target
 ```
 
-The target PostgreSQL database is distinct from any future AllinDB control-plane database. The MVP should avoid an application metadata database unless a concrete feature requires durable state. Do not mix AllinDB's own persistence with target database access.
+The target PostgreSQL database is distinct from AllinDB's local application state. Saved profiles, schema snapshots, and optional query history introduce a local persistence boundary; its storage design and protection must be decided and threat-modeled before implementation. Do not mix AllinDB's own persistence with target database access. A future migration service must use a distinct write-capable role and execution path; it must not elevate the ordinary connection or SQL workspace.
 
 ## Selected MVP technology choices
 
@@ -59,9 +60,9 @@ This stack is selected, but no application dependencies exist yet. Confirm suppo
 
 ## Initial connection lifecycle
 
-For the MVP, connection secrets are transient and are not persisted in browser storage or a product database. The backend keeps one active target client in memory, minimizes secret lifetime, and never logs connection URLs. The user explicitly starts and ends a connection session; the frontend can recover the active in-memory session status after a page reload without persisting credentials, and API shutdown also closes it. Verified TLS is required except for loopback targets used by local development. Persistent encrypted connection profiles are a later feature requiring a separate threat model.
+Until M5a's security gate is met, connection secrets remain transient and are not persisted in browser storage or a product database. M5a may add protected saved profiles only after selecting and validating OS keychain or master-passphrase-based encrypted storage, defining lifecycle/recovery behavior, and reviewing the threat model. The backend continues to keep one active target client in memory, minimize secret lifetime, and never log connection URLs. The user explicitly starts and ends a connection session; API shutdown also closes it. Verified TLS is required except for loopback targets used by local development.
 
-## SQL execution path
+## SQL execution paths
 
 1. Receive query and connection session identifier.
 2. Validate request size and session ownership.
@@ -73,9 +74,11 @@ For the MVP, connection secrets are transient and are not persisted in browser s
 
 Database permissions and transaction mode are primary protection. SQL parsing is supplementary.
 
+The existing SQL workspace remains read-only. The future controlled-change workflow (M7) is a separate capability: only versioned, reviewed migrations may use a separately configured write-capable least-privilege role, after explicit approval and security review. It must not route writes through the read-only query endpoint or silently reuse ordinary profile credentials.
+
 ## API shape
 
-Resource areas include `/health`, `/api/connections`, `/api/schemas`, `/api/query`, `/api/assistant`, and `/api/monitoring`. Connection routes test via `POST /api/connections/test`, create an in-memory session via `POST /api/connections`, recover its status via `GET /api/connections/status`, and close it via `DELETE /api/connections/:connectionId`. The explorer reads visible schemas from `GET /api/schemas`, tables from `GET /api/schemas/:schemaName/tables`, and table columns, indexes, and foreign keys from `GET /api/schemas/:schemaName/tables/:tableName`. These catalog reads use the active connection session and parameterized PostgreSQL catalog queries. `POST /api/query` accepts `{ query }` and returns `{ columns, rows, rowCount, truncated }`; execution uses a read-only transaction, a 5-second statement timeout, a 500-row cap, and a 1 MB result-byte cap. The target session serializes query and explorer operations. Browser request cancellation cancels the active PostgreSQL statement. Use NestJS DTOs as the API contract and generate or mirror frontend types in a controlled way.
+Existing resource areas include `/health`, `/api/connections`, `/api/schemas`, `/api/query`, `/api/assistant`, and `/api/monitoring`. Connection routes test via `POST /api/connections/test`, create an in-memory session via `POST /api/connections`, recover its status via `GET /api/connections/status`, and close it via `DELETE /api/connections/:connectionId`. The explorer reads visible schemas from `GET /api/schemas`, tables from `GET /api/schemas/:schemaName/tables`, and table columns, indexes, and foreign keys from `GET /api/schemas/:schemaName/tables/:tableName`. These catalog reads use the active connection session and parameterized PostgreSQL catalog queries. `POST /api/query` accepts `{ query }` and returns `{ columns, rows, rowCount, truncated }`; execution uses a read-only transaction, a 5-second statement timeout, a 500-row cap, and a 1 MB result-byte cap. The target session serializes query and explorer operations. Browser request cancellation cancels the active PostgreSQL statement. Future profiles, schema intelligence, exports, and migrations need typed contracts defined in their milestone plans before implementation. Use NestJS DTOs as the API contract and generate or mirror frontend types in a controlled way.
 
 ## Deployment boundary
 
